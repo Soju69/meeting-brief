@@ -72,7 +72,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
   function update(id: number, done: number[]) {
     save((prev) => prev.map((r) => (r.id === id ? { ...r, done } : r)));
   }
-  const quick = report?.brief.tasks.length ? report : history.find((r) => r.brief.tasks.length);
+  const quick = report?.brief.tasks.length && !editing && report.text === text ? report : null;
   const pinned = history.filter((r) => r.pinned).sort((a, b) => a.pinned! - b.pinned!);
   const banners = pinned.length ? pinned : !page && quick ? [quick] : [];
   function pin(id: number) {
@@ -573,6 +573,22 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
             </div>
             {busy ? (
               <Processing />
+            ) : !visible && (failure || (text.trim() && exampleIndex < 0)) ? (
+              <aside className="panel overview" aria-label="Итоги встречи">
+                <div className="bar previewTitle">
+                  <span>Итоги встречи</span>
+                </div>
+                <div className="sampleSummary">
+                  <h2>{failure ? "Итоги не получены" : "Текст готов к обработке"}</h2>
+                  <p>
+                    {failure
+                      ? offline
+                        ? "Для проверки выберите один из двух примеров."
+                        : "Расшифровка осталась в поле. Можно изменить текст или повторить запрос."
+                      : "Нажмите «Подвести итоги». Здесь появятся краткое резюме и задачи со ссылками на реплики."}
+                  </p>
+                </div>
+              </aside>
             ) : (
               !visible && (
                 <Overview

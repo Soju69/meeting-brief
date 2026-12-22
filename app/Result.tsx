@@ -68,6 +68,12 @@ export default function Result({ brief, active, select, done, setDone, canHighli
             </small>
           )}
         </div>
+        {brief.omitted && (
+          <p role="status" className="muted">
+            Не удалось подтвердить часть поручений. Пропущено задач: {brief.omitted}. Сверьте список
+            с текстом встречи.
+          </p>
+        )}
         {!total && <p className="muted">На встрече задачи не обсуждались.</p>}
         {brief.tasks.map(({ title, owner, deadline, quote }, i) => {
           const picked = active === i;

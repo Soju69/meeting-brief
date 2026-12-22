@@ -244,6 +244,9 @@ export function TaskHub({
             Текст встречи
           </span>
         </button>
+        {r.brief.omitted && (
+          <p className="muted">Список неполный. Пропущено задач: {r.brief.omitted}</p>
+        )}
         <Rows r={r} update={update} filter={tasks ? filter : 0} />
         {!tasks && (
           <div className="bar">

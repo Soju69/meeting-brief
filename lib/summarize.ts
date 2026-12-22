@@ -8,9 +8,12 @@ const prompt = `Ты секретарь встречи. Сообщение по�
 согласованных следующих действий. Исключи гипотезы, выполненные и отменённые поручения.
 Если поручений нет, tasks = []. Для каждого действия:
 title — короткая формулировка с инфинитива без исполнителя и срока;
-quote — кратчайшая непрерывная дословная цитата с действием и его реквизитами, без добавлений;
-owner — явно названный исполнитель дословно из цитаты, иначе null;
-deadline — дословный срок именно этого действия из цитаты, иначе null.
+Вход разбит на пронумерованные фрагменты [1], [2] и далее.
+sources — массив целых номеров тех фрагментов, где названы поручение, исполнитель и окончательный срок.
+Выбери от 1 до 6 фрагментов. Не добавляй несвязанные реплики. Если срок изменили, бери последний согласованный.
+Если кто-то говорит «я», включи фрагмент с именем говорящего. Не путай автора поручения с исполнителем.
+owner — явно названный исполнитель дословно из выбранных фрагментов, иначе null;
+deadline — дословный срок именно этого действия из выбранных фрагментов, иначе null.
 Не переноси срок общей цели на её подзадачи. Сохраняй относительные даты без пересчёта.
 Например, «Запуск в пятницу. Аня подготовит макет, Борис проверит форму.» —
 пятница только в summary. У двух поручений deadline = null. Не добавляй сам запуск
@@ -32,12 +35,12 @@ const format = {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["title", "owner", "deadline", "quote"],
+          required: ["title", "owner", "deadline", "sources"],
           properties: {
             title: { type: "string" },
             owner: optionalText,
             deadline: optionalText,
-            quote: { type: "string" },
+            sources: { type: "array", items: { type: "integer" } },
           },
         },
       },
@@ -56,7 +59,7 @@ const result = z
             title: field.max(500),
             owner: field.max(150).nullable(),
             deadline: field.max(150).nullable(),
-            quote: field.max(2000),
+            sources: z.array(z.number().int()).max(6),
           })
           .strict(),
       )
@@ -75,15 +78,46 @@ function verified(value: string | null, quote: string) {
     : null;
 }
 
-export function parseBrief(raw: string, transcript: string): Brief {
-  const brief = result.parse(JSON.parse(raw));
-  const source = normalize(transcript);
-  for (const task of brief.tasks) {
-    if (!source.includes(normalize(task.quote))) throw new Error("Unverified quote");
-    task.owner = verified(task.owner, task.quote);
-    task.deadline = verified(task.deadline, task.quote);
+// Use original offsets so identical phrases and non-adjacent turns stay distinct.
+export function fragments(text: string) {
+  const parts: { start: number; end: number }[] = [];
+  for (const match of text.matchAll(/[^\r\n]+/gu)) {
+    const line = match[0].trim();
+    if (!line) continue;
+    let start = match.index + match[0].indexOf(line);
+    // Keep a speaker and their utterance together. Split unlabelled prose by sentence.
+    const sentences = /^[^:]{1,60}:/u.test(line) ? [line] : line.split(/(?<=[.!?])(?=\s)/u);
+    for (const sentence of sentences) {
+      const leading = sentence.length - sentence.trimStart().length;
+      parts.push({ start: start + leading, end: start + sentence.length });
+      start += sentence.length;
+    }
   }
-  return brief;
+  return parts;
+}
+
+class InvalidSources extends Error {}
+
+export function parseBrief(raw: string, transcript: string, parts = fragments(transcript)): Brief {
+  const resultData = result.parse(JSON.parse(raw));
+  const tasks: Brief["tasks"] = [];
+  for (const { title, owner, deadline, sources } of resultData.tasks) {
+    if (!sources.length || sources.some((id) => id < 1 || id > parts.length)) continue;
+    const spans = [...new Set(sources)].sort((a, b) => a - b).map((id) => parts[id - 1]);
+    const quotes = spans.map(({ start, end }) => transcript.slice(start, end));
+    const supported = (value: string | null) =>
+      quotes.some((q) => verified(value, q)) ? value : null;
+    tasks.push({
+      title,
+      owner: supported(owner),
+      deadline: supported(deadline),
+      quote: quotes[0],
+      spans,
+    });
+  }
+  const omitted = resultData.tasks.length - tasks.length;
+  if (omitted && !tasks.length) throw new InvalidSources();
+  return { summary: resultData.summary, tasks, ...(omitted ? { omitted } : {}) };
 }
 
 function reply(status: number, body: Brief | string) {
@@ -141,6 +175,10 @@ export async function summarize(
     ? "https://api.groq.com/openai/v1/responses"
     : "https://api.openai.com/v1/responses";
 
+  const parts = fragments(text);
+  const numbered = parts
+    .map(({ start, end }, i) => "[" + (i + 1) + "] " + text.slice(start, end))
+    .join("\n");
   let response: Response;
   const timeout = AbortSignal.timeout(45_000);
   try {
@@ -153,7 +191,7 @@ export async function summarize(
         model: model?.trim() || (groq ? "openai/gpt-oss-120b" : "gpt-5.4"),
         ...(groq ? { reasoning: { effort: "low" } } : { store: false }),
         instructions: prompt,
-        input: text.trim(),
+        input: numbered,
         text: { format },
         max_output_tokens: groq ? 2400 : 6000,
       }),
@@ -187,16 +225,23 @@ export async function summarize(
     };
     if (data.status === "incomplete")
       return reply(502, "Ответ не поместился. Сократите расшифровку и повторите.");
-    if (data.status !== "completed") throw new Error("Missing result");
+    if (data.status !== "completed")
+      return reply(502, "Модель не завершила обработку. Повторите запрос.");
     const content = data.output
       .filter((item) => item.type === "message")
       .flatMap((item) => item.content ?? []);
     if (content.some((item) => item.type === "refusal"))
       return reply(422, "Модель не смогла обработать эту запись. Проверьте текст встречи.");
     const raw = content.find((item) => item.type === "output_text")?.text;
-    if (!raw) throw new Error("Empty result");
-    return reply(200, parseBrief(raw, text));
-  } catch {
+    if (!raw) return reply(502, "Модель вернула пустой результат. Повторите запрос.");
+    return reply(200, parseBrief(raw, text, parts));
+  } catch (error) {
+    if (error instanceof InvalidSources)
+      return reply(502, "Не удалось связать поручения с текстом встречи. Повторите запрос.");
+    if (error instanceof z.ZodError)
+      return reply(502, "Модель вернула итоги в неверном формате. Повторите запрос.");
+    if (error instanceof SyntaxError)
+      return reply(502, "Не удалось прочитать ответ модели. Повторите запрос.");
     if (timeout.aborted) return reply(504, "Ответ занял слишком много времени. Повторите запрос.");
     return reply(502, "Не удалось проверить ответ модели. Повторите запрос.");
   }

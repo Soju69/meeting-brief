@@ -8,11 +8,20 @@ const transcript =
 const brief = {
   summary: "Первую версию выпустят в пятницу.",
   tasks: [
-    { title: "Подготовить макет", owner: "Аня", deadline: null, quote: "Аня подготовит макет" },
-    { title: "Проверить форму", owner: "Борис", deadline: null, quote: "Борис проверит форму." },
+    { title: "Подготовить макет", owner: "Аня", deadline: null, sources: [2] },
+    { title: "Проверить форму", owner: "Борис", deadline: null, sources: [2] },
   ],
 };
 
+const sentence = "Аня подготовит макет, Борис проверит форму.";
+const expected = {
+  summary: brief.summary,
+  tasks: brief.tasks.map(({ sources, ...t }) => ({
+    ...t,
+    quote: sentence,
+    spans: [{ start: transcript.indexOf(sentence), end: transcript.length }],
+  })),
+};
 function request(text = transcript) {
   return new Request("https://example.test/api/summary", {
     method: "POST",
@@ -57,10 +66,13 @@ test("Контракт Responses API и успешная обработка дв
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await response.json(), brief);
+  assert.deepEqual(await response.json(), expected);
   assert.equal(upstream.url, "https://api.openai.com/v1/responses");
   assert.equal(upstream.auth, "Bearer test");
-  assert.equal(upstream.body.input, transcript);
+  assert.equal(
+    upstream.body.input,
+    "[1] Договорились выпустить первую версию в пятницу.\n[2] " + sentence,
+  );
   assert.equal(upstream.body.text.format.strict, true);
   assert.equal(upstream.body.store, false);
   assert.equal(upstream.body.model, "gpt-5.4");
@@ -84,11 +96,14 @@ test("Явный срок и исполнитель сохраняются да�
         title: "Сдать отчёт",
         owner: "Маша",
         deadline: "к среде",
-        quote: "Маша сдаст отчёт к среде",
+        sources: [1, 2],
       },
     ],
   };
-  assert.deepEqual(parseBrief(JSON.stringify(value), "Маша сдаст\nотчёт к среде."), value);
+  const [task] = parseBrief(JSON.stringify(value), "Маша сдаст\nотчёт к среде.").tasks;
+  assert.equal(task.owner, "Маша");
+  assert.equal(task.deadline, "к среде");
+  assert.equal(task.spans.length, 2);
 });
 
 test("Подстрока имени не считается подтверждением", () => {
@@ -201,7 +216,7 @@ test("Groq Responses API получает ключ только в заголо�
   assert.equal(upstream.body.model, "openai/gpt-oss-120b");
   assert.equal(upstream.body.text.format.strict, true);
   assert.equal("store" in upstream.body, false);
-  assert.deepEqual(await res.json(), brief);
+  assert.deepEqual(await res.json(), expected);
 });
 
 test("Нельзя подменить серверный ключ или передать ключ Groq в OpenAI", async () => {
@@ -255,4 +270,63 @@ test("Сервер не перенаправляет ключ и расшифр�
   const { error } = await res.json();
   assert.match(error, /другой адрес/);
   assert.ok(!error.includes(temporary));
+});
+
+test("Groq: исправление SMS, перенос срока и несколько реплик", async () => {
+  const lines = [
+    "Игорь: Есть проблема с повторной отправкой SMS.",
+    "Алексей: Игорь, сможешь исправить это до пятницы?",
+    "Игорь: Да, исправлю. Хотя давайте лучше до четверга.",
+    "Алексей: Договорились, тогда до четверга.",
+  ];
+  const text = lines.join("\n\n");
+  const res = await summarize(request(text), {
+    provider: "groq",
+    key: "test",
+    send: async (_, init) => {
+      const body = JSON.parse(init.body);
+      assert.match(body.input, /\[4\] Алексей/);
+      return completed({
+        summary: "Исправят отправку SMS.",
+        tasks: [
+          {
+            title: "Исправить дублирование SMS",
+            owner: "Игорь",
+            deadline: "до четверга",
+            sources: [4, 1, 1],
+          },
+        ],
+      });
+    },
+  });
+  assert.equal(res.status, 200);
+  const [task] = (await res.json()).tasks;
+  assert.equal(task.owner, "Игорь");
+  assert.equal(task.deadline, "до четверга");
+  assert.deepEqual(
+    task.spans.map((s) => text.slice(s.start, s.end)),
+    [lines[0], lines[3]],
+  );
+});
+
+test("Ошибка одной ссылки не скрывает проверенные задачи", () => {
+  const data = structuredClone(brief);
+  data.tasks[0].sources = [99];
+  const result = parseBrief(JSON.stringify(data), transcript);
+  assert.equal(result.omitted, 1);
+  assert.equal(result.tasks[0].owner, "Борис");
+  assert.match(asText(result), /пропущено задач/i);
+});
+
+test("Неподтверждённые задачи не превращаются в пустой список", async () => {
+  const res = await summarize(request(), {
+    key: "test",
+    send: async () =>
+      completed({
+        ...brief,
+        tasks: [{ ...brief.tasks[0], sources: [0] }],
+      }),
+  });
+  assert.equal(res.status, 502);
+  assert.match((await res.json()).error, /связать поручения/);
 });

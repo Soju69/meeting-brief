@@ -15,7 +15,10 @@ export default function Transcript({
 }) {
   // Split at quote boundaries so overlapping evidence never duplicates text.
   const parts = useMemo(() => {
-    const spans = tasks.map((t) => locate(text, t.quote));
+    const spans = tasks.flatMap((task, id) => {
+      const legacy = task.spans ? null : locate(text, task.quote);
+      return (task.spans ?? (legacy ? [legacy] : [])).map((span) => ({ ...span, id }));
+    });
     const edges = [
       ...new Set([0, text.length, ...spans.flatMap((s) => (s ? [s.start, s.end] : []))]),
     ].sort((a, b) => a - b);
@@ -24,7 +27,7 @@ export default function Transcript({
       return {
         start,
         value: text.slice(start, end),
-        ids: spans.flatMap((s, id) => (s && s.start <= start && s.end >= end ? [id] : [])),
+        ids: spans.flatMap((s) => (s.start <= start && s.end >= end ? [s.id] : [])),
       };
     });
   }, [text, tasks]);

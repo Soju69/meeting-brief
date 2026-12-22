@@ -5,8 +5,9 @@ export type Task = {
   owner: string | null;
   deadline: string | null;
   quote: string;
+  spans?: { start: number; end: number }[];
 };
-export type Brief = { summary: string; tasks: Task[] };
+export type Brief = { summary: string; tasks: Task[]; omitted?: number };
 
 export function validateInput(text: string): string | null {
   if (!text.trim()) return "Вставьте текст встречи, чтобы подвести итоги.";
@@ -24,6 +25,7 @@ export function asText(brief: Brief, done: readonly number[] = []) {
     brief.summary,
     "",
     "Задачи",
+    ...(brief.omitted ? [`Без подтверждения в тексте пропущено задач: ${brief.omitted}`] : []),
     ...(lines.length ? lines : ["Задачи не обсуждались."]),
   ].join("\n");
 }

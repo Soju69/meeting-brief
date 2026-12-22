@@ -25,12 +25,23 @@ export async function readSummary(response: Response): Promise<Outcome> {
     typeof data?.summary !== "string" ||
     !data.summary.trim() ||
     !Array.isArray(data.tasks) ||
+    (data.omitted !== undefined && (!Number.isInteger(data.omitted) || data.omitted < 1)) ||
     !data.tasks.every(
       (task: Brief["tasks"][number]) =>
         typeof task?.title === "string" &&
         task.title.trim() &&
         typeof task.quote === "string" &&
         task.quote.trim() &&
+        (task.spans === undefined ||
+          (Array.isArray(task.spans) &&
+            task.spans.length > 0 &&
+            task.spans.every(
+              (span) =>
+                Number.isInteger(span?.start) &&
+                Number.isInteger(span?.end) &&
+                span.start >= 0 &&
+                span.end > span.start,
+            ))) &&
         optionalText(task.owner) &&
         optionalText(task.deadline),
     )
