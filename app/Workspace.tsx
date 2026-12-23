@@ -52,7 +52,7 @@ async function getSettings(signal?: AbortSignal): Promise<Settings> {
   return config;
 }
 
-export default function Workspace({ offline = false }: { offline?: boolean }) {
+export default function Workspace() {
   const [text, setText] = useState("");
   const [dark, setDark] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -92,7 +92,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
       ),
     );
   }
-  const store = offline ? "itog-examples-v1" : "itog-meetings-v1";
+  const store = "itog-meetings-v1";
 
   const [settings, setSettings] = useState<Settings | null>(null);
   const [hasKey, setHasKey] = useState(false);
@@ -160,12 +160,11 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
     } catch {
       /* Private browsing. */
     }
-    if (!offline)
-      getSettings()
-        .then(setSettings)
-        .catch(() => {
-          /* Retry on submit. */
-        });
+    getSettings()
+      .then(setSettings)
+      .catch(() => {
+        /* Retry on submit. */
+      });
     const forget = () => {
       groqKey.current = "";
       setHasKey(false);
@@ -173,7 +172,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
     };
     window.addEventListener("pagehide", forget);
     return () => window.removeEventListener("pagehide", forget);
-  }, [offline]);
+  }, []);
 
   function change(value: string) {
     setText(value);
@@ -238,19 +237,6 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
     }
     setInvalid("");
     setFailure("");
-    const example = examples.find((ex) => ex.text === text.trim());
-    if (offline && example) {
-      const existing = history.find((item) => item.text === example.text);
-      if (existing) load(existing);
-      else showResult(example.text, example.brief, true);
-      return;
-    }
-    if (offline) {
-      setFailure(
-        "В демо доступны два примера. Для анализа своего текста запустите серверную версию из репозитория.",
-      );
-      return;
-    }
     const controller = new AbortController();
     inFlight.current = controller;
     setBusy(true);
@@ -317,7 +303,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
     });
   }
 
-  const visible = report && !stale && !(report.demo && editing && !offline);
+  const visible = report && !stale && !(report.demo && editing);
   const reading = visible && !editing;
   const exampleIndex = examples.findIndex((ex) => ex.text === text.trim());
   return (
@@ -494,7 +480,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
                       (text.length - LIMIT).toLocaleString("ru") +
                       " симв. Лимит — 30 000."
                     : invalid || failure}
-                  {failure && !offline && (
+                  {failure && (
                     <small>Текст остался в поле. Повторный запрос запускается вручную.</small>
                   )}
                 </div>
@@ -577,7 +563,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
                       <>
                         {visible
                           ? "К итогам"
-                          : failure && !offline
+                          : failure
                             ? "Повторить запрос"
                             : "Подвести итоги"}
                         <ArrowRight />
@@ -604,9 +590,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
                   <h2>{failure ? "Итоги не получены" : "Текст готов к обработке"}</h2>
                   <p>
                     {failure
-                      ? offline
-                        ? "Для проверки выберите один из двух примеров."
-                        : "Расшифровка осталась в поле. Можно изменить текст или повторить запрос."
+                      ? "Расшифровка осталась в поле. Можно изменить текст или повторить запрос."
                       : "Нажмите «Подвести итоги». Здесь появятся краткое резюме и задачи со ссылками на реплики."}
                   </p>
                 </div>
@@ -644,11 +628,9 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
             </article>
           </div>
           <footer>
-            {offline
-              ? "Офлайн-просмотр на двух примерах. Текст никуда не отправляется."
-              : visible && report.demo
-                ? "Пример без запроса к модели."
-                : "При анализе текст передаётся " + (provider || "модели") + "."}{" "}
+            {visible && report.demo
+              ? "Пример без запроса к модели."
+              : "При анализе текст передаётся " + (provider || "модели") + "."}{" "}
             История хранится в этой вкладке.
           </footer>
         </main>
@@ -681,18 +663,16 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
           </button>
         </div>
       </dialog>
-      {!offline && (
-        <KeyDialog
-          dialog={keyDialog}
-          connected={hasKey}
-          onChange={(value) => {
-            groqKey.current = value;
-            setHasKey(!!value);
-            setFailure("");
-            if (value) void run();
-          }}
-        />
-      )}
+      <KeyDialog
+        dialog={keyDialog}
+        connected={hasKey}
+        onChange={(value) => {
+          groqKey.current = value;
+          setHasKey(!!value);
+          setFailure("");
+          if (value) void run();
+        }}
+      />
     </div>
   );
 }
