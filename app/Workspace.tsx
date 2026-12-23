@@ -305,7 +305,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
       const rect = target.getBoundingClientRect();
       const bounds = target.parentElement?.getBoundingClientRect();
       if (
-        rect.top < 82 ||
+        rect.top < 16 ||
         rect.bottom > window.innerHeight - 16 ||
         (!fromText && bounds && (rect.top < bounds.top || rect.bottom > bounds.bottom))
       )
@@ -318,6 +318,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
   const exampleIndex = examples.findIndex((ex) => ex.text === text.trim());
   return (
     <div className={(dark ? "app dark" : "app") + (visible ? " ready" : "")}>
+      <meta name="theme-color" content={dark ? "#000000" : "#ffffff"} />
       <header>
         <div className="brand">
           <AudioLines aria-hidden="true" />
