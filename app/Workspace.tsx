@@ -65,7 +65,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
   const [editing, edit] = useState(true);
   const [active, setActive] = useState<number | null>(null);
   const report = history.find((r) => r.id === current);
-  const [page, setPage] = useState<Page>(null);
+  const [page, setPage] = useState<Page>("История");
   function go(p: Page) {
     setPage(p);
     window.scrollTo(0, 0);
@@ -368,6 +368,8 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
           assign={assign}
           pin={pin}
           items={history}
+          ready={ready}
+          hasDraft={!!text.trim()}
           page={page}
           go={go}
           update={update}
@@ -389,7 +391,6 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
               setActive(null);
               if (!stale) change("");
             }
-            if (history.length === 1) go(null);
           }}
         />
       ) : (

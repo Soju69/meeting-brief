@@ -160,6 +160,8 @@ export function QuickTasks({ r, update, assign, go }: { assign: Assign; r: Repor
 
 export function TaskHub({
   items,
+  ready,
+  hasDraft,
   assign,
   page,
   go,
@@ -170,6 +172,8 @@ export function TaskHub({
 }: {
   pin: (id: number) => void;
   items: Report[];
+  ready: boolean;
+  hasDraft: boolean;
   assign: Assign;
   page: NonNullable<Page>;
   go: (p: Page) => void;
@@ -331,9 +335,11 @@ export function TaskHub({
   const columns = list ? [found] : [found.filter((r) => !r.pinned), found.filter((r) => r.pinned)];
   return (
     <main className={"hub" + (tasks ? "" : " board")}>
-      <button className="backHome" onClick={() => go(null)}>
-        <ArrowLeft />К встрече
-      </button>
+      {!!items.length && (
+        <button className="backHome" onClick={() => go(null)}>
+          <ArrowLeft />К встрече
+        </button>
+      )}
       <div className="hubTabs">
         {(["История", "Задачи"] as const).map((p) => (
           <button key={p} aria-pressed={p === page} onClick={() => go(p)}>
@@ -341,7 +347,15 @@ export function TaskHub({
           </button>
         ))}
       </div>
-      {tasks ? (
+      {!ready ? null : !items.length ? (
+        <section className="panel emptyHistory">
+          <h1>{tasks ? "Задач пока нет" : "Здесь будут итоги встреч"}</h1>
+          <p>Вставьте текст встречи или загрузите TXT, чтобы получить резюме и список задач.</p>
+          <button className="primary" onClick={() => go(null)}>
+            {hasDraft ? "Продолжить встречу" : "Новая встреча"} <ArrowRight />
+          </button>
+        </section>
+      ) : tasks ? (
         <>
           <div className="filters">
             {["Все", "Активные", "Выполненные"].map((p, i) => (
