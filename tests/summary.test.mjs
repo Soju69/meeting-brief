@@ -330,3 +330,47 @@ test("Неподтверждённые задачи не превращаютс�
   assert.equal(res.status, 502);
   assert.match((await res.json()).error, /связать поручения/);
 });
+
+test("Инициатор и исполнитель разных поручений не смешиваются", () => {
+  const lines = [
+    "Ольга: Нам необходимо подготовить инструкцию по оформлению возвратов для покупателей.",
+    "Алексей: Кто сможет взять?",
+    "Алексей: Ответственного определим позже.",
+    "Алексей: Отлично. Ещё необходимо проверить корректность отображения сайта в Safari и Firefox.",
+    "Ольга: Это я возьму на себя.",
+  ];
+  const text = lines.join("\n");
+  for (const [first, second] of [[[1], [4]], [[1, 2, 3], [4, 5]]]) {
+    const data = { summary: "Запуск", tasks: [
+      { title: "Подготовить инструкцию по возвратам", owner: "Ольга", deadline: null, sources: first },
+      { title: "Проверить сайт в Safari и Firefox", owner: null, deadline: null, sources: second },
+    ] };
+    const [guide, site] = parseBrief(JSON.stringify(data), text).tasks;
+    assert.equal(guide.owner, null);
+    assert.equal(site.owner, "Ольга");
+    assert.deepEqual(site.spans.map(s => text.slice(s.start, s.end)), lines.slice(3));
+  }
+});
+
+test("Не переносит неоднозначные, отложенные или условные ответы на задачу", () => {
+  const data = { summary: "План", tasks: [
+    { title: "Проверить отчёт", owner: null, deadline: null, sources: [1] },
+  ] };
+  for (const reply of ["", "Анна: Беру, если успею.", "Анна: Не беру.", "Иван: А билеты?\nАнна: Беру."]) {
+    assert.equal(parseBrief(JSON.stringify(data), "Яна: Нужно проверить отчёт.\n" + reply).tasks[0].owner, null);
+  }
+  const text = "Яна: Нужно проверить отчёт.\nАнна: Беру.";
+  const multiple = { ...data, tasks: [...data.tasks, { ...data.tasks[0], title: "Сверить цифры" }] };
+  assert.deepEqual(parseBrief(JSON.stringify(multiple), text).tasks.map(t => t.owner), [null, null]);
+  assert.equal(parseBrief(JSON.stringify(data), text).tasks[0].owner, "Анна");
+});
+
+test("Сохраняет прямое назначение и срок, не подменяет исполнителя автором", () => {
+  const data = { summary: "План", tasks: [
+    { title: "Сверить отчёт", owner: "Анна", deadline: "завтра", sources: [1, 2] },
+  ] };
+  const text = "Анна: Нам нужно сверить отчёт завтра.\nАнна: Я сделаю.";
+  const task = parseBrief(JSON.stringify(data), text).tasks[0];
+  assert.equal(task.owner, "Анна");
+  assert.equal(task.deadline, "завтра");
+});

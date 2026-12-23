@@ -1,3 +1,4 @@
+import { resolveOwner } from "./ownership.ts";
 import { z } from "zod";
 import { LIMIT, validateInput, type Brief } from "./meeting.ts";
 
@@ -114,17 +115,28 @@ class InvalidSources extends Error {}
 export function parseBrief(raw: string, transcript: string, parts = fragments(transcript)): Brief {
   const resultData = result.parse(JSON.parse(raw));
   const tasks: Brief["tasks"] = [];
+  const lines = parts.map(({ start, end }) => transcript.slice(start, end));
+  const seen = new Set<number>();
+  const shared = new Set<number>();
+  for (const task of resultData.tasks) {
+    for (const id of new Set(task.sources)) {
+      if (seen.has(id)) shared.add(id);
+      seen.add(id);
+    }
+  }
   for (const { title, owner, deadline, sources } of resultData.tasks) {
     if (!sources.length || sources.some((id) => id < 1 || id > parts.length)) continue;
-    const spans = [...new Set(sources)].sort((a, b) => a - b).map((id) => parts[id - 1]);
-    const quotes = spans.map(({ start, end }) => transcript.slice(start, end));
+    const ids = [...new Set(sources)].sort((a, b) => a - b);
     const supported = (value: string | null) =>
-      quotes.some((q) => verified(value, q)) ? value : null;
+      ids.some(id => verified(value, lines[id - 1])) ? value : null;
+    const due = supported(deadline);
+    const assignee = resolveOwner(supported(owner), title, ids, lines, shared);
+    const spans = ids.map(id => parts[id - 1]);
     tasks.push({
       title,
-      owner: supported(owner),
-      deadline: supported(deadline),
-      quote: quotes[0],
+      owner: assignee,
+      deadline: due,
+      quote: lines[ids[0] - 1],
       spans,
     });
   }
