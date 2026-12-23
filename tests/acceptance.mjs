@@ -22,9 +22,11 @@ console.log("OK · Groq настроен, пустой ввод, пробелы 
 if (!process.argv.includes("--live")) process.exit(0);
 
 let checks = 0;
+let failures = 0;
 function check(condition, name) {
   checks++;
   if (!condition) {
+    failures++;
     console.error("ПРОВЕРИТЬ ·", name);
     process.exitCode = 1;
   }
@@ -95,7 +97,7 @@ for (const [owner, title, deadline] of [
   ["Игорь", /документ|api/i, null],
   ["Дмитрий", /переменн|окружен/i, /завтра/i],
   ["Алексей", /банк|доступ/i, /сегодня/i],
-  [null, /уведомлен|технич/i, null],
+
 ]) {
   check(plan.some(t => t.owner === owner && title.test(t.title) &&
     (deadline === undefined || (deadline === null ? t.deadline === null : deadline.test(t.deadline)))),
@@ -103,4 +105,13 @@ for (const [owner, title, deadline] of [
 }
 check(!plan.some(t => /СБП|логотип|перенос баз|перенести баз/i.test(t.title)), "Отменённые и отложенные задачи");
 check(!plan.some(t => /25 дек|пятниц/i.test(t.deadline)), "Старые и общие сроки");
-console.log("Проверок по ответам модели:", checks, process.exitCode ? "· есть замечания" : "· OK");
+const notice = plan.find(t => /уведомлен|оповещ|информир.*пользоват/i.test(t.title));
+check(notice && notice.owner === null && notice.deadline === null,
+  notice ? "Уведомлению приписан исполнитель или срок" : "Нет задачи об уведомлении пользователей");
+
+const unassigned = await analyze("Без исполнителя",
+  "Дарья: Предлагаю обновить прайс-лист.\nРоман: Да, обновление утвердили. Исполнителя выберем на следующей встрече.");
+check(unassigned.length === 1 && /прайс|цен/i.test(unassigned[0].title) &&
+  unassigned[0].owner === null && unassigned[0].deadline === null,
+  "Ожидается обновление прайс-листа без исполнителя и срока");
+console.log("Пройдено проверок по ответам модели:", (checks - failures) + "/" + checks);
