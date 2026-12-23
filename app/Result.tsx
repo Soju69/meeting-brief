@@ -11,7 +11,10 @@ import {
 } from "lucide-react";
 import { asText, type Brief } from "@/lib/meeting";
 
+import { OwnerButton } from "./Owner";
+
 type Props = {
+  assign: (index: number) => void;
   brief: Brief;
   active: number | null;
   select: (index: number | null) => void;
@@ -20,16 +23,7 @@ type Props = {
   canHighlight: boolean;
 };
 
-function initials(owner: string) {
-  return owner
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((s) => Array.from(s)[0])
-    .join("")
-    .toUpperCase();
-}
-
-export default function Result({ brief, active, select, done, setDone, canHighlight }: Props) {
+export default function Result({ assign, brief, active, select, done, setDone, canHighlight }: Props) {
   const [copied, setCopied] = useState(false);
   const [manual, setManual] = useState(false);
 
@@ -111,27 +105,16 @@ export default function Result({ brief, active, select, done, setDone, canHighli
                   <span>Цитата</span>
                 </button>
               </div>
-              {(owner || deadline) && (
-                <div className="meta">
-                  {owner && (
-                    <span className="person">
-                      <i
-                        aria-hidden="true"
-                        className={"avatar tone-" + (people.indexOf(owner) % 4)}
-                      >
-                        {initials(owner)}
-                      </i>
-                      {owner}
-                    </span>
-                  )}
-                  {deadline && (
-                    <span className="deadline">
-                      <CalendarDays />
-                      {deadline}
-                    </span>
-                  )}
-                </div>
-              )}
+              <div className="meta">
+                <OwnerButton task={brief.tasks[i]} tone={people.indexOf(owner)}
+                  onClick={() => { setCopied(false); assign(i); }} />
+                {deadline && (
+                  <span className="deadline">
+                    <CalendarDays />
+                    {deadline}
+                  </span>
+                )}
+              </div>
               {picked && !canHighlight && <blockquote>{quote}</blockquote>}
             </div>
           );

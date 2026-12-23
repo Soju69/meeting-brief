@@ -17,7 +17,8 @@ import {
   ArrowRight,
 } from "lucide-react";
 import Transcript from "./Transcript";
-import { LIMIT, validateInput, type Brief } from "@/lib/meeting";
+import { OwnerDialog, type Assign } from "./Owner";
+import { assignOwner, LIMIT, validateInput, type Brief } from "@/lib/meeting";
 import { locate } from "@/lib/source";
 import { examples } from "./example";
 
@@ -75,6 +76,9 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
   const quick = report?.brief.tasks.length && !editing && report.text === text ? report : null;
   const pinned = history.filter((r) => r.pinned).sort((a, b) => a.pinned! - b.pinned!);
   const banners = pinned.length ? pinned : !page && quick ? [quick] : [];
+  const [assignment, setAssignment] = useState<{ id: number; index: number } | null>(null);
+  const assign: Assign = (id, index) => setAssignment({ id, index });
+  const selected = assignment && history.find(item => item.id === assignment.id);
   function pin(id: number) {
     save((prev) =>
       prev.map((r) =>
@@ -342,7 +346,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
         {!!banners.length && (
           <div className="banners" inert={busy} data-pair={banners.length === 2}>
             {banners.map((r) => (
-              <QuickTasks key={r.id} r={r} update={update} go={() => go("Задачи")} />
+              <QuickTasks assign={assign} key={r.id} r={r} update={update} go={() => go("Задачи")} />
             ))}
           </div>
         )}
@@ -361,6 +365,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
       </header>
       {page ? (
         <TaskHub
+          assign={assign}
           pin={pin}
           items={history}
           page={page}
@@ -626,6 +631,7 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
               {visible && (
                 <Result
                   key={report.id}
+                  assign={index => assign(report.id, index)}
                   brief={report.brief}
                   done={report.done}
                   setDone={(done) => update(report.id, done)}
@@ -645,6 +651,18 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
             История хранится в этой вкладке.
           </footer>
         </main>
+      )}
+      {assignment && selected && (
+        <OwnerDialog
+          report={selected}
+          index={assignment.index}
+          close={() => setAssignment(null)}
+          save={owner => save(items => items.map(item =>
+            item.id === assignment.id
+              ? { ...item, brief: assignOwner(item.brief, assignment.index, owner) }
+              : item
+          ))}
+        />
       )}
       <dialog ref={clear} aria-label="Очистить поле">
         <h2>Очистить поле?</h2>

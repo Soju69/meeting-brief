@@ -1237,7 +1237,7 @@ header:has(.quick) {
   border-block: 1px solid var(--line);
   margin: 4px 6px 0;
 }
-.taskRows button {
+.taskRows button[role="checkbox"] {
   width: 100%;
   padding: 12px;
   gap: 10px;
@@ -1246,7 +1246,7 @@ header:has(.quick) {
   border-radius: var(--inner);
   overflow-wrap: anywhere;
 }
-.quick .taskRows button {
+.quick .taskRows button[role="checkbox"] {
   font-size: 13px;
   border-radius: 10px;
   padding: 9px 7px;
@@ -1288,25 +1288,78 @@ header:has(.quick) {
   font-weight: 500;
   font-size: 12px;
 }
-.rowPerson {
-  margin-left: auto;
+.taskEntry {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+}
+.taskEntry > button[role="checkbox"] {
+  flex: 1;
+  min-width: 0;
+}
+.assignee {
   color: var(--quiet);
-  font-size: 12px;
-  max-width: 35%;
+  font-size: 13px;
+  font-weight: 550;
+  padding: 4px 6px;
+  min-height: 30px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 10px;
+  gap: 6px;
 }
-.rowPerson i {
-  flex: none;
+.assignee:hover, .assignee.vacant {
+  background: var(--soft);
 }
-.quick .rowPerson span {
-  position: absolute;
-  clip-path: inset(50%);
-  width: 1px;
-  height: 1px;
+.assignee.vacant:hover {
+  background: var(--line);
+}
+.assignee span {
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
+.assignee svg {
+  width: 15px;
+  height: 15px;
+}
+.assignee i { flex: none; }
+.taskEntry .assignee {
+  font-size: 12px;
+  max-width: 42%;
+}
+.quick .assignee span { display: none; }
+.quick .assignee { width: 34px; min-height: 34px; }
+.ownerDialog .key-label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  margin: 16px 8px 8px;
+}
+.ownerDialog input { padding: 10px 12px; min-width: 0; }
+.ownerChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 24dvh;
+  overflow: auto;
+  padding: 6px 8px;
+}
+.ownerChoices button {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 7px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.ownerChoices button[aria-pressed="true"] {
+  color: var(--focus);
+  background: var(--chip);
+}
+.ownerDialog .actions { gap: 4px; }
+.ownerDialog .actions button { font-size: 14px; }
+.ownerDialog .actions .primary { margin-left: auto; }
 .quickFoot {
   padding: 10px 13px;
 }
@@ -1444,11 +1497,9 @@ main.hub {
     font-size: 11px;
     padding: 5px 7px;
   }
-  .rowPerson {
-    flex-direction: column-reverse;
-    gap: 1px;
-  }
-  .hub .taskRows button {
+  .taskEntry .vacant svg { display: none; }
+  .quick .vacant svg { display: block; }
+  .hub .taskRows button[role="checkbox"] {
     padding: 10px 5px;
   }
 }

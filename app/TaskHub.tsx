@@ -19,6 +19,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { OwnerButton, type Assign } from "./Owner";
 import type { Report } from "./Workspace";
 import { examples } from "./example";
 
@@ -64,47 +65,44 @@ function Ring({ r }: { r: Report }) {
     </span>
   );
 }
-function Rows({ r, update, filter = 0 }: { r: Report; update: Update; filter?: number }) {
+function Rows({ r, update, assign, filter = 0 }: { assign: Assign; r: Report; update: Update; filter?: number }) {
   return (
     <div className="taskRows">
-      {r.brief.tasks.map(({ title, owner, deadline }, i) => {
+      {r.brief.tasks.map(({ title, deadline }, i) => {
         const done = r.done.includes(i);
         if ((filter === 1 && done) || (filter === 2 && !done)) return null;
         return (
-          <button
-            key={i}
-            role="checkbox"
-            aria-checked={done}
-            onClick={() => update(r.id, done ? r.done.filter((k) => k !== i) : [...r.done, i])}
-          >
-            <span className="tick">{done && <Check />}</span>
-            <span className="rowText">
-              {title}
-              {deadline && <small>{deadline}</small>}
-            </span>
-            {owner && (
-              <span className="rowPerson" title={owner}>
-                <span>{owner}</span>
-                <i className={"avatar tone-" + (i % 4)}>{owner[0]}</i>
+          <div className="taskEntry" key={i}>
+            <button
+              role="checkbox"
+              aria-checked={done}
+              onClick={() => update(r.id, done ? r.done.filter((k) => k !== i) : [...r.done, i])}
+            >
+              <span className="tick">{done && <Check />}</span>
+              <span className="rowText">
+                {title}
+                {deadline && <small>{deadline}</small>}
               </span>
-            )}
-          </button>
+            </button>
+            <OwnerButton task={r.brief.tasks[i]} tone={i} onClick={() => assign(r.id, i)} />
+          </div>
         );
       })}
     </div>
   );
 }
-export function QuickTasks({ r, update, go }: { r: Report; update: Update; go: () => void }) {
+export function QuickTasks({ r, update, assign, go }: { assign: Assign; r: Report; update: Update; go: () => void }) {
   const [expanded, set] = useState(false);
   const el = useRef<HTMLDivElement>(null);
   const people = [...new Set(r.brief.tasks.map((t) => t.owner).filter(Boolean))];
   useEffect(() => {
     if (!expanded) return;
     const outside = (e: Event) => {
+      if ((e.target as Element).closest?.(".ownerDialog")) return;
       if (!el.current?.contains(e.target as Node)) set(false);
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !(e.target as Element).closest?.(".ownerDialog")) {
         set(false);
         el.current?.querySelector("button")?.focus();
       }
@@ -140,7 +138,7 @@ export function QuickTasks({ r, update, go }: { r: Report; update: Update; go: (
       </button>
       <div className="fold" inert={!expanded}>
         <div>
-          <Rows r={r} update={update} />
+          <Rows assign={assign} r={r} update={update} />
           <div className="bar quickFoot">
             <small aria-live="polite">
               Выполнено {r.done.length} из {r.brief.tasks.length}
@@ -162,6 +160,7 @@ export function QuickTasks({ r, update, go }: { r: Report; update: Update; go: (
 
 export function TaskHub({
   items,
+  assign,
   page,
   go,
   update,
@@ -171,6 +170,7 @@ export function TaskHub({
 }: {
   pin: (id: number) => void;
   items: Report[];
+  assign: Assign;
   page: NonNullable<Page>;
   go: (p: Page) => void;
   update: Update;
@@ -247,7 +247,7 @@ export function TaskHub({
         {r.brief.omitted && (
           <p className="muted">Список неполный. Пропущено задач: {r.brief.omitted}</p>
         )}
-        <Rows r={r} update={update} filter={tasks ? filter : 0} />
+        <Rows assign={assign} r={r} update={update} filter={tasks ? filter : 0} />
         {!tasks && (
           <div className="bar">
             <button className="openReport" onClick={() => load(r)}>
