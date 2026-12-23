@@ -94,6 +94,9 @@ a:focus-visible,
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
+button[data-pointer-focus]:focus-visible {
+  outline: none;
+}
 svg {
   width: 18px;
   height: 18px;

@@ -317,7 +317,22 @@ export default function Workspace({ offline = false }: { offline?: boolean }) {
   const reading = visible && !editing;
   const exampleIndex = examples.findIndex((ex) => ex.text === text.trim());
   return (
-    <div className={(dark ? "app dark" : "app") + (visible ? " ready" : "")}>
+    <div
+      className={(dark ? "app dark" : "app") + (visible ? " ready" : "")}
+      onClickCapture={(event) => {
+        // Chromium can turn on :focus-visible for a mouse click when Shift alone is pressed.
+        const button = (event.target as Element).closest("button");
+        if (event.detail > 0 && button && button === document.activeElement)
+          button.dataset.pointerFocus = "true";
+      }}
+      onBlurCapture={(event) => {
+        delete event.target.dataset.pointerFocus;
+      }}
+      onKeyDownCapture={(event) => {
+        if (!["Shift", "Control", "Alt", "Meta"].includes(event.key))
+          delete (event.target as HTMLElement).dataset.pointerFocus;
+      }}
+    >
       <meta name="theme-color" content={dark ? "#000000" : "#ffffff"} />
       <header>
         <div className="brand">
