@@ -65,7 +65,7 @@ export default function Workspace() {
   const [editing, edit] = useState(true);
   const [active, setActive] = useState<number | null>(null);
   const report = history.find((r) => r.id === current);
-  const [page, setPage] = useState<Page>("История");
+  const [page, setPage] = useState<Page>(null);
   function go(p: Page) {
     setPage(p);
     window.scrollTo(0, 0);
@@ -332,7 +332,7 @@ export default function Workspace() {
         {!!banners.length && (
           <div className="banners" inert={busy} data-pair={banners.length === 2}>
             {banners.map((r) => (
-              <QuickTasks assign={assign} key={r.id} r={r} update={update} go={() => go("Задачи")} />
+              <QuickTasks assign={assign} key={r.id} r={r} update={update} go={() => go("История")} />
             ))}
           </div>
         )}
